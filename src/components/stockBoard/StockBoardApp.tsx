@@ -403,6 +403,16 @@ export function StockBoardApp({
         </select>
         <div className="flex-1" />
         {error && <span className="text-xs text-danger">{error}</span>}
+        {board === "cash" && (
+          <a
+            href="/stock-board-cash/display"
+            target="_blank"
+            rel="noopener"
+            className="rounded-[7px] border border-line bg-panel-raised px-4 py-2 text-sm font-semibold text-fg hover:border-amber"
+          >
+            Print display cards
+          </a>
+        )}
         <a
           href={`/api/stock-board/excel?board=${board}`}
           className="rounded-[7px] border border-line bg-panel-raised px-4 py-2 text-sm font-semibold text-fg hover:border-amber"
@@ -580,6 +590,16 @@ export function StockBoardApp({
                     >
                       Edit
                     </button>
+                    {board === "cash" && (
+                      <a
+                        href={`/stock-board-cash/display?id=${encodeURIComponent(v.id)}`}
+                        target="_blank"
+                        rel="noopener"
+                        className="rounded-md border border-line px-2.5 py-1.5 text-xs text-muted hover:border-amber hover:text-fg"
+                      >
+                        Display card
+                      </a>
+                    )}
                     {role === "admin" && (
                       <button
                         onClick={() => handleDelete(v)}

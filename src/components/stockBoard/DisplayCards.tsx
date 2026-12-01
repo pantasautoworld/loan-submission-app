@@ -14,8 +14,9 @@ export interface DisplayCar {
   price: string;
 }
 
-const CONTACT_KEY = "sunshine-display-contact";
-const DEFAULT_CONTACT = "Call / WhatsApp: 01X-XXX XXXX";
+// v2: a fresh key so everyone gets the real number, not a placeholder they may have saved before.
+const CONTACT_KEY = "sunshine-display-contact-v2";
+const DEFAULT_CONTACT = "Call / WhatsApp: 016-230 3131";
 
 // Print colours exactly (the black and amber panels), A4 landscape with no browser margins.
 const PRINT_CSS = `

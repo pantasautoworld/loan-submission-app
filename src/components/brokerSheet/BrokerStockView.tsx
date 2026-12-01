@@ -36,19 +36,41 @@ function fmtTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" });
 }
 
-/** Read-only stock list for an outside broker: cards on a phone, a table on a wider screen. Refreshes itself every minute. */
+/** The car's Stock Board photo, or a plain "No photo" box when it has none. */
+function CarPhoto({ src, alt, className }: { src: string | null; alt: string; className: string }) {
+  const [missing, setMissing] = useState(false);
+  useEffect(() => setMissing(false), [src]);
+  return (
+    <div className={`flex items-center justify-center overflow-hidden bg-panel-raised ${className}`}>
+      {src && !missing ? (
+        // eslint-disable-next-line @next/next/no-img-element -- photo served from Firebase via our own route, not a static asset
+        <img src={src} alt={alt} loading="lazy" className="h-full w-full object-cover" onError={() => setMissing(true)} />
+      ) : (
+        <span className="text-xs text-muted">No photo</span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Read-only stock list for an outside broker: a photo card per car (like the Stock Board), or a
+ * table on a wider screen. Refreshes itself every minute.
+ */
 export function BrokerStockView({
   sheet,
   brokerName,
   excelPath,
+  photoPath,
 }: {
   sheet: BrokerSheetData;
   brokerName: string;
   excelPath: string;
+  photoPath: string;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<"cards" | "table">("cards");
 
   useEffect(() => {
     const timer = setInterval(() => router.refresh(), REFRESH_MS);
@@ -57,8 +79,16 @@ export function BrokerStockView({
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? sheet.rows.filter((r) => r.some((cell) => cell.toLowerCase().includes(q))) : sheet.rows;
-  }, [search, sheet.rows]);
+    const all = sheet.rows.map((cells, i) => {
+      const car = sheet.cars?.[i];
+      const photo = car ? `${photoPath}/${encodeURIComponent(car.id)}?v=${encodeURIComponent(car.v)}` : null;
+      return { cells, photo, key: car?.id ?? String(i) };
+    });
+    return q ? all.filter((r) => r.cells.some((cell) => cell.toLowerCase().includes(q))) : all;
+  }, [search, sheet.rows, sheet.cars, photoPath]);
+
+  // The car name column (if shown) doubles as the photo's alt text.
+  const nameCol = sheet.columns.findIndex((c) => /car|model|vehicle|kereta/i.test(c.label));
 
   async function copyExcelLink() {
     const link = `${window.location.origin}${excelPath}`;
@@ -82,12 +112,20 @@ export function BrokerStockView({
             For {brokerName} · {sheet.rows.length} cars · updated {fmtTime(sheet.generatedAt)} (refreshes every minute)
           </p>
         </div>
-        <button
-          onClick={copyExcelLink}
-          className="rounded-[7px] border border-line bg-panel-raised px-3 py-1.5 text-sm text-fg hover:border-amber"
-        >
-          {copied ? "Excel link copied ✓" : "Copy Excel link"}
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setView(view === "cards" ? "table" : "cards")}
+            className="hidden rounded-[7px] border border-line bg-panel-raised px-3 py-1.5 text-sm text-fg hover:border-amber md:block"
+          >
+            {view === "cards" ? "Table view" : "Photo view"}
+          </button>
+          <button
+            onClick={copyExcelLink}
+            className="rounded-[7px] border border-line bg-panel-raised px-3 py-1.5 text-sm text-fg hover:border-amber"
+          >
+            {copied ? "Excel link copied ✓" : "Copy Excel link"}
+          </button>
+        </div>
       </header>
 
       <input
@@ -102,34 +140,42 @@ export function BrokerStockView({
         <p className="py-12 text-center text-sm text-muted">No cars match.</p>
       ) : (
         <>
-          {/* Phone: one card per car */}
-          <div className="grid gap-3 md:hidden">
-            {rows.map((r, i) => (
-              <div key={i} className="rounded-[10px] border border-line bg-panel p-3">
-                {first && (
-                  <div className="mb-2 font-mono text-base font-bold text-fg">
-                    <CellValue value={r[0]} column={first} />
-                  </div>
-                )}
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                  {rest.map((c, j) => (
-                    <div key={j} className="contents">
-                      <dt className="text-muted">{c.label}</dt>
-                      <dd className={`text-fg ${c.numeric ? "font-mono" : ""}`}>
-                        <CellValue value={r[j + 1]} column={c} />
-                      </dd>
+          {/* One photo card per car - always on a phone, and on wider screens unless Table view is picked */}
+          <div className={`grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${view === "table" ? "md:hidden" : ""}`}>
+            {rows.map((r) => (
+              <div key={r.key} className="flex flex-col overflow-hidden rounded-[10px] border border-line bg-panel">
+                <CarPhoto
+                  src={r.photo}
+                  alt={nameCol >= 0 ? r.cells[nameCol] : r.cells[0]}
+                  className="aspect-[4/3] border-b border-line"
+                />
+                <div className="p-3">
+                  {first && (
+                    <div className="mb-2 font-mono text-base font-bold text-fg">
+                      <CellValue value={r.cells[0]} column={first} />
                     </div>
-                  ))}
-                </dl>
+                  )}
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                    {rest.map((c, j) => (
+                      <div key={j} className="contents">
+                        <dt className="text-muted">{c.label}</dt>
+                        <dd className={`text-fg ${c.numeric ? "font-mono" : ""}`}>
+                          <CellValue value={r.cells[j + 1]} column={c} />
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
               </div>
             ))}
           </div>
 
-          {/* Wider screens: a table */}
-          <div className="hidden overflow-x-auto rounded-[10px] border border-line md:block">
+          {/* Wider screens, Table view: a table with a small photo per row */}
+          <div className={`hidden overflow-x-auto rounded-[10px] border border-line ${view === "table" ? "md:block" : ""}`}>
             <table className="w-full text-sm">
               <thead className="bg-panel-raised text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
+                  <th className="px-3 py-2 font-medium">Photo</th>
                   {sheet.columns.map((c, j) => (
                     <th key={j} className={`px-3 py-2 font-medium ${c.numeric ? "text-right" : ""}`}>
                       {c.label}
@@ -138,11 +184,16 @@ export function BrokerStockView({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
-                  <tr key={i} className="border-t border-line bg-panel">
+                {rows.map((r) => (
+                  <tr key={r.key} className="border-t border-line bg-panel">
+                    <td className="px-3 py-1.5">
+                      {view === "table" && (
+                        <CarPhoto src={r.photo} alt={nameCol >= 0 ? r.cells[nameCol] : r.cells[0]} className="h-14 w-20 rounded-[6px]" />
+                      )}
+                    </td>
                     {sheet.columns.map((c, j) => (
                       <td key={j} className={`px-3 py-2 text-fg ${c.numeric ? "text-right font-mono" : ""} ${j === 0 ? "font-mono font-semibold" : ""}`}>
-                        <CellValue value={r[j]} column={c} />
+                        <CellValue value={r.cells[j]} column={c} />
                       </td>
                     ))}
                   </tr>

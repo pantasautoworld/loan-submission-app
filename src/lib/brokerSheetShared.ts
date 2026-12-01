@@ -127,5 +127,7 @@ export interface BrokerSheetData {
   title: string;
   columns: { label: string; numeric: boolean; link: boolean }[];
   rows: string[][];
+  /** The Stock Board car behind each row (same order as rows), for its photo; v changes when the car is re-saved. */
+  cars: { id: string; v: string }[];
   generatedAt: string;
 }

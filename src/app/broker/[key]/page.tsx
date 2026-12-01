@@ -40,5 +40,5 @@ export default async function BrokerStockPage({ params }: { params: Promise<{ ke
     );
   }
 
-  return <BrokerStockView sheet={sheet} brokerName={broker.name} excelPath={`/broker/${key}/excel`} />;
+  return <BrokerStockView sheet={sheet} brokerName={broker.name} excelPath={`/broker/${key}/excel`} photoPath={`/broker/${key}/photo`} />;
 }

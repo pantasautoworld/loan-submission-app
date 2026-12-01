@@ -75,14 +75,14 @@ export async function buildBrokerSheet(supabase: SupabaseClient): Promise<Broker
   };
 
   const statuses = new Set(settings.statuses.filter((s) => (STOCK_STATUSES as readonly string[]).includes(s)));
-  const rows = vehicles
+  const listed = vehicles
     .filter((v) => v && statuses.has(v.status) && (v.vin || v.vehicle))
     .sort(
       (a, b) =>
         (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) ||
         (a.vehicle ?? "").localeCompare(b.vehicle ?? "")
-    )
-    .map((v) =>
+    );
+  const rows = listed.map((v) =>
       shown.map((c) =>
         c.kind === "custom" ? customValue(c, v) : BROKER_FIELDS[c.field!].get(v)
       )
@@ -96,6 +96,7 @@ export async function buildBrokerSheet(supabase: SupabaseClient): Promise<Broker
       link: c.kind === "custom" && isLinkFormat(c.format),
     })),
     rows,
+    cars: listed.map((v) => ({ id: v.id, v: v.updatedAt ?? v.addedAt ?? "" })),
     generatedAt: new Date().toISOString(),
   };
 }
@@ -114,6 +115,13 @@ export async function findActiveBroker(admin: SupabaseClient, key: string): Prom
     await admin.from("brokers").update({ last_seen_at: new Date().toISOString() }).eq("id", broker.id);
   }
   return broker;
+}
+
+/** Whether a Stock Board car is one the broker list currently shows - its photo is only served then. */
+export async function isBrokerListedCar(supabase: SupabaseClient, id: string): Promise<boolean> {
+  const [{ settings }, vehicles] = await Promise.all([loadBrokerSheetConfig(supabase), fetchStockBoardVehicles()]);
+  const car = vehicles.find((v) => v?.id === id);
+  return !!car && settings.statuses.includes(car.status) && !!(car.vin || car.vehicle);
 }
 
 export function brokerSheetCsv(sheet: BrokerSheetData): string {

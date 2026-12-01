@@ -122,12 +122,17 @@ export interface BrokerRow {
   last_seen_at: string | null;
 }
 
-/** What a broker sees: already filtered, ordered and formatted. */
-export interface BrokerSheetData {
-  title: string;
+/** One stock list a broker sees: already filtered, ordered and formatted. */
+export interface BrokerSheetSection {
   columns: { label: string; numeric: boolean; link: boolean }[];
   rows: string[][];
   /** The Stock Board car behind each row (same order as rows), for its photo; v changes when the car is re-saved. */
   cars: { id: string; v: string }[];
+}
+
+/** What a broker sees: the loan Stock Board's cars, plus Stock Board (Cash)'s cars as a second list. */
+export interface BrokerSheetData extends BrokerSheetSection {
+  title: string;
+  cash: BrokerSheetSection;
   generatedAt: string;
 }

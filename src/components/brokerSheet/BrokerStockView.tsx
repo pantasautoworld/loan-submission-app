@@ -71,6 +71,10 @@ export function BrokerStockView({
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState(false);
   const [view, setView] = useState<"cards" | "table">("cards");
+  // Loan stock = the Stock Board; Cash stock = Stock Board (Cash).
+  const [tab, setTab] = useState<"loan" | "cash">("loan");
+  const cashSection = sheet.cash ?? { columns: [], rows: [], cars: [] };
+  const section = tab === "cash" ? cashSection : sheet;
 
   useEffect(() => {
     const timer = setInterval(() => router.refresh(), REFRESH_MS);
@@ -79,19 +83,21 @@ export function BrokerStockView({
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const all = sheet.rows.map((cells, i) => {
-      const car = sheet.cars?.[i];
-      const photo = car ? `${photoPath}/${encodeURIComponent(car.id)}?v=${encodeURIComponent(car.v)}` : null;
+    const all = section.rows.map((cells, i) => {
+      const car = section.cars?.[i];
+      const photo = car
+        ? `${photoPath}/${encodeURIComponent(car.id)}?v=${encodeURIComponent(car.v)}${tab === "cash" ? "&board=cash" : ""}`
+        : null;
       return { cells, photo, key: car?.id ?? String(i) };
     });
     return q ? all.filter((r) => r.cells.some((cell) => cell.toLowerCase().includes(q))) : all;
-  }, [search, sheet.rows, sheet.cars, photoPath]);
+  }, [search, section.rows, section.cars, photoPath, tab]);
 
   // The car name column (if shown) doubles as the photo's alt text.
-  const nameCol = sheet.columns.findIndex((c) => /car|model|vehicle|kereta/i.test(c.label));
+  const nameCol = section.columns.findIndex((c) => /car|model|vehicle|kereta/i.test(c.label));
 
   async function copyExcelLink() {
-    const link = `${window.location.origin}${excelPath}`;
+    const link = `${window.location.origin}${excelPath}${tab === "cash" ? "?board=cash" : ""}`;
     try {
       await navigator.clipboard.writeText(link);
     } catch {
@@ -101,7 +107,11 @@ export function BrokerStockView({
     setTimeout(() => setCopied(false), 2500);
   }
 
-  const [first, ...rest] = sheet.columns;
+  const [first, ...rest] = section.columns;
+  const tabs = [
+    { id: "loan" as const, label: "Loan stock", count: sheet.rows.length },
+    { id: "cash" as const, label: "Cash stock", count: cashSection.rows.length },
+  ];
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-5">
@@ -109,7 +119,7 @@ export function BrokerStockView({
         <div>
           <h1 className="font-display text-2xl font-semibold text-fg">{sheet.title}</h1>
           <p className="text-xs text-muted">
-            For {brokerName} · {sheet.rows.length} cars · updated {fmtTime(sheet.generatedAt)} (refreshes every minute)
+            For {brokerName} · {sheet.rows.length + cashSection.rows.length} cars · updated {fmtTime(sheet.generatedAt)} (refreshes every minute)
           </p>
         </div>
         <div className="flex gap-2">
@@ -123,10 +133,24 @@ export function BrokerStockView({
             onClick={copyExcelLink}
             className="rounded-[7px] border border-line bg-panel-raised px-3 py-1.5 text-sm text-fg hover:border-amber"
           >
-            {copied ? "Excel link copied ✓" : "Copy Excel link"}
+            {copied ? `${tab === "cash" ? "Cash " : ""}Excel link copied ✓` : `Copy ${tab === "cash" ? "Cash " : ""}Excel link`}
           </button>
         </div>
       </header>
+
+      <div className="mb-3 flex gap-2">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex-1 rounded-[7px] border px-3 py-2 text-sm font-semibold sm:flex-none sm:px-5 ${
+              tab === t.id ? "border-amber bg-amber text-amber-fg" : "border-line bg-panel-raised text-fg hover:border-amber"
+            }`}
+          >
+            {t.label} ({t.count})
+          </button>
+        ))}
+      </div>
 
       <input
         type="search"
@@ -176,7 +200,7 @@ export function BrokerStockView({
               <thead className="bg-panel-raised text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Photo</th>
-                  {sheet.columns.map((c, j) => (
+                  {section.columns.map((c, j) => (
                     <th key={j} className={`px-3 py-2 font-medium ${c.numeric ? "text-right" : ""}`}>
                       {c.label}
                     </th>
@@ -191,7 +215,7 @@ export function BrokerStockView({
                         <CarPhoto src={r.photo} alt={nameCol >= 0 ? r.cells[nameCol] : r.cells[0]} className="h-14 w-20 rounded-[6px]" />
                       )}
                     </td>
-                    {sheet.columns.map((c, j) => (
+                    {section.columns.map((c, j) => (
                       <td key={j} className={`px-3 py-2 text-fg ${c.numeric ? "text-right font-mono" : ""} ${j === 0 ? "font-mono font-semibold" : ""}`}>
                         <CellValue value={r.cells[j]} column={c} />
                       </td>

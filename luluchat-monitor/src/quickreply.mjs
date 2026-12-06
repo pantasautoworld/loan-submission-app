@@ -32,6 +32,7 @@ const BUCKET = "submission-files";
 const MAX_JOBS_PER_RUN = 3;
 const STUCK_AFTER_MS = 20 * 60_000;
 const HARD_LIMIT_MS = 13 * 60_000;
+const MAX_CHANNEL_ATTEMPTS = 2;
 
 const headers = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` };
 
@@ -102,20 +103,28 @@ async function runJob(context, job, pdfPath) {
     const found = await readChannels(page);
     originalPhone = found.originalPhone;
     for (const ch of found.channels) {
-      try {
-        await page.goto(INBOX_URL, { waitUntil: "domcontentloaded", timeout: 60_000 }); // fresh page: no dialog left open by the previous channel
-        await withTimeout(switchChannel(page, ch.phone), 90_000, `switching to ${ch.title}`);
-        await withTimeout(
-          upsertQuickReply(page, { shortcut: job.shortcut, message: job.message, filePath: pdfPath }, (m) => console.log(`[${ch.title}] ${m}`)),
-          180_000,
-          `saving the quick reply in ${ch.title}`
-        );
-        done.push(ch.title);
-      } catch (err) {
-        if (err instanceof SessionExpiredError) throw err;
-        console.error(`[${ch.title}] failed:`, err.message);
-        failed.push(`${ch.title}: ${firstLine(err)}`);
+      // LuluChat is flaky now and then (a stalled upload, a dialog that doesn't open): try each channel up to twice.
+      // Re-running is safe - an existing quick reply with the same shortcut is replaced, never duplicated.
+      let lastErr = null;
+      for (let attempt = 1; attempt <= MAX_CHANNEL_ATTEMPTS; attempt++) {
+        try {
+          await page.goto(INBOX_URL, { waitUntil: "domcontentloaded", timeout: 60_000 }); // fresh page: no dialog left open by the previous channel
+          await withTimeout(switchChannel(page, ch.phone), 90_000, `switching to ${ch.title}`);
+          await withTimeout(
+            upsertQuickReply(page, { shortcut: job.shortcut, message: job.message, filePath: pdfPath }, (m) => console.log(`[${ch.title}] ${m}`)),
+            150_000,
+            `saving the quick reply in ${ch.title}`
+          );
+          lastErr = null;
+          break;
+        } catch (err) {
+          if (err instanceof SessionExpiredError) throw err;
+          lastErr = err;
+          console.error(`[${ch.title}] attempt ${attempt}/${MAX_CHANNEL_ATTEMPTS} failed:`, firstLine(err));
+        }
       }
+      if (lastErr) failed.push(`${ch.title}: ${firstLine(lastErr)}`);
+      else done.push(ch.title);
     }
   } finally {
     // tidy-up: leave the account on the channel it started on

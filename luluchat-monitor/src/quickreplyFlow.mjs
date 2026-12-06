@@ -33,7 +33,7 @@ export async function openQuietArchivedChat(page) {
   throw new Error("no archived conversation without unread messages to open Quick Replies from");
 }
 
-const manager = (page) => page.locator(".ant-modal-container").filter({ hasText: "Manage Quick Replies" }).first();
+export const manager = (page) => page.locator(".ant-modal-container").filter({ hasText: "Manage Quick Replies" }).first();
 
 export async function openManager(page) {
   await page.locator(MORE_BUTTON).first().click();
@@ -43,7 +43,7 @@ export async function openManager(page) {
 }
 
 /** Leaves no dialog open - an open one blocks every click behind it (e.g. the channel switcher). */
-async function closeDialogs(page) {
+export async function closeDialogs(page) {
   for (let i = 0; i < 3; i++) {
     if (!(await page.locator(".ant-modal-wrap:visible").count())) return;
     await page.keyboard.press("Escape").catch(() => {});
@@ -91,11 +91,16 @@ async function createWithDocument(page, { shortcut, message, filePath }, log) {
   await form.locator('input[name="upload_file"]').setInputFiles(filePath);
   // wait until the upload list shows the file (an uploading file has a progress / "uploading" state)
   await form.locator(".ant-upload-list-item").first().waitFor({ state: "visible", timeout: 60_000 });
-  await page.waitForFunction(
-    () => !document.querySelector("form#basic .ant-upload-list-item-uploading"),
-    undefined,
-    { timeout: 120_000 }
-  );
+  // LuluChat's upload sometimes stalls on one channel; give up after 75s with a clear message so the caller can retry
+  await page
+    .waitForFunction(
+      () => !document.querySelector("form#basic .ant-upload-list-item-uploading"),
+      undefined,
+      { timeout: 75_000 }
+    )
+    .catch(() => {
+      throw new Error("the PDF upload to LuluChat stalled (stuck on 'uploading')");
+    });
   if (await form.locator(".ant-upload-list-item-error").count()) {
     throw new Error("LuluChat rejected the PDF upload (is the file storage full?)");
   }

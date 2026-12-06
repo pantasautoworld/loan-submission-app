@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { saveVehicle } from "@/app/submissions/[id]/edit/actions";
-import { listStockBoardVehiclesAction } from "@/app/stock-board/actions";
-import { findByPlate, splitVehicleYearAndModel, type StockBoardVehicle } from "@/lib/stockBoardShared";
+import { listBothBoardsVehiclesAction } from "@/app/stock-board/actions";
+import { findByPlateOnBoards, splitVehicleYearAndModel, type StockBoardVehicle } from "@/lib/stockBoardShared";
 import type { SubmissionRow } from "@/lib/types";
 
 const FIELD =
@@ -39,22 +39,29 @@ export function VehicleForm({
     tenure_year: submission.tenure_year,
   });
   const [isPending, startTransition] = useTransition();
-  const [boardVehicles, setBoardVehicles] = useState<StockBoardVehicle[]>([]);
+  const [boards, setBoards] = useState<{ main: StockBoardVehicle[]; cash: StockBoardVehicle[] }>({ main: [], cash: [] });
   const [boardError, setBoardError] = useState<string | null>(null);
   const [boardLoading, setBoardLoading] = useState(true);
 
   useEffect(() => {
-    listStockBoardVehiclesAction()
-      .then(setBoardVehicles)
+    listBothBoardsVehiclesAction()
+      .then(setBoards)
       .catch((err) => setBoardError(err instanceof Error ? err.message : "Failed to load Stock Board"))
       .finally(() => setBoardLoading(false));
   }, []);
 
-  const match = useMemo(() => findByPlate(noPlate, boardVehicles), [boardVehicles, noPlate]);
+  const found = useMemo(() => findByPlateOnBoards(noPlate, boards), [boards, noPlate]);
+  const match = found?.vehicle;
+  const isCash = found?.board === "cash";
 
   function applyMatch() {
     if (!match) return;
     const { yearMade, model } = splitVehicleYearAndModel(match.vehicle);
+    if (isCash) {
+      // A cash car has a cash price, not a loan: only the car details come across.
+      setFields((f) => ({ ...f, stock_board_vehicle_id: null, model, year_made: yearMade ?? f.year_made }));
+      return;
+    }
     setFields((f) => ({
       ...f,
       stock_board_vehicle_id: match.id,
@@ -96,13 +103,23 @@ export function VehicleForm({
             onClick={applyMatch}
             className="whitespace-nowrap rounded-[7px] border border-line px-3 py-1.5 text-sm text-fg hover:border-amber disabled:opacity-40"
           >
-            {match ? "Use Stock Board price" : boardLoading ? "Loading Stock Board…" : "No match"}
+            {match
+              ? isCash
+                ? "Use Stock Board (Cash) car"
+                : "Use Stock Board price"
+              : boardLoading
+                ? "Loading Stock Board…"
+                : "No match"}
           </button>
         </div>
         {boardError && <p className="mt-1 text-xs text-danger">Stock Board: {boardError}</p>}
         {match && (
           <p className="mt-1 text-xs text-muted">
-            Stock Board: {match.vehicle} · Finance RM{match.price} · {match.tahun}yr ·{" "}
+            {isCash ? (
+              <>Stock Board (Cash): {match.vehicle} · Cash price RM{match.price} · </>
+            ) : (
+              <>Stock Board: {match.vehicle} · Finance RM{match.price} · {match.tahun}yr · </>
+            )}
             <span className="capitalize">{match.status}</span>
           </p>
         )}

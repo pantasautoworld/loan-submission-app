@@ -10,8 +10,8 @@ import {
 } from "@/app/submissions/[id]/edit/actions";
 import { uploadSubmissionFile } from "@/lib/storage";
 import { UploadBox } from "@/components/UploadBox";
-import { listStockBoardVehiclesAction } from "@/app/stock-board/actions";
-import { findByPlate, splitVehicleYearAndModel, type StockBoardVehicle } from "@/lib/stockBoardShared";
+import { listBothBoardsVehiclesAction } from "@/app/stock-board/actions";
+import { findByPlateOnBoards, splitVehicleYearAndModel, type StockBoardVehicle } from "@/lib/stockBoardShared";
 import type { DocType, DocumentRow, PersonRole } from "@/lib/types";
 
 interface VehicleFields {
@@ -136,18 +136,20 @@ export function DocumentsForm({
   const [guarantor2RelValue, setGuarantor2RelValue] = useState(guarantor2Relationship ?? "");
 
   const [plateValue, setPlateValue] = useState(noPlate ?? "");
-  const [boardVehicles, setBoardVehicles] = useState<StockBoardVehicle[]>([]);
+  const [boards, setBoards] = useState<{ main: StockBoardVehicle[]; cash: StockBoardVehicle[] }>({ main: [], cash: [] });
   const [boardError, setBoardError] = useState<string | null>(null);
   const [boardLoading, setBoardLoading] = useState(true);
 
   useEffect(() => {
-    listStockBoardVehiclesAction()
-      .then(setBoardVehicles)
+    listBothBoardsVehiclesAction()
+      .then(setBoards)
       .catch((err) => setBoardError(err instanceof Error ? err.message : "Failed to load Stock Board"))
       .finally(() => setBoardLoading(false));
   }, []);
 
-  const plateMatch = useMemo(() => findByPlate(plateValue, boardVehicles), [plateValue, boardVehicles]);
+  const found = useMemo(() => findByPlateOnBoards(plateValue, boards), [plateValue, boards]);
+  const plateMatch = found?.vehicle;
+  const plateIsCash = found?.board === "cash";
 
   async function savePersonField(role: PersonRole, field: string, value: string) {
     await savePerson(submissionId, role, { [field]: value });
@@ -175,17 +177,20 @@ export function DocumentsForm({
   async function applyStockBoardMatch() {
     if (!plateMatch) return;
     const { yearMade, model } = splitVehicleYearAndModel(plateMatch.vehicle);
-    const vehicleFields: Partial<VehicleFields> = {
-      no_plate: plateValue.trim().toUpperCase(),
-      stock_board_vehicle_id: plateMatch.id,
-      model,
-      year_made: yearMade,
-      finance_loan: plateMatch.price ? Number(plateMatch.price) : null,
-      tenure_year: plateMatch.tahun ? Number(plateMatch.tahun) : null,
-    };
+    // A cash car has a cash price, not a loan: only the car details come across.
+    const vehicleFields: Partial<VehicleFields> = plateIsCash
+      ? { no_plate: plateValue.trim().toUpperCase(), stock_board_vehicle_id: null, model, year_made: yearMade }
+      : {
+          no_plate: plateValue.trim().toUpperCase(),
+          stock_board_vehicle_id: plateMatch.id,
+          model,
+          year_made: yearMade,
+          finance_loan: plateMatch.price ? Number(plateMatch.price) : null,
+          tenure_year: plateMatch.tahun ? Number(plateMatch.tahun) : null,
+        };
     await updateVehiclePartial(submissionId, vehicleFields);
     onVehicleExtracted(vehicleFields);
-    setVocNotice(`Matched Stock Board: ${plateMatch.vehicle}.`);
+    setVocNotice(`Matched ${plateIsCash ? "Stock Board (Cash)" : "Stock Board"}: ${plateMatch.vehicle}.`);
   }
 
   async function handleUpload(docType: DocType, file: File) {
@@ -262,16 +267,23 @@ export function DocumentsForm({
           setPlateValue(plateNo);
           const vehicleFields: Partial<VehicleFields> = { no_plate: plateNo };
           try {
-            const freshBoardVehicles = await listStockBoardVehiclesAction();
-            const match = findByPlate(plateNo, freshBoardVehicles);
-            if (match) {
+            const freshBoards = await listBothBoardsVehiclesAction();
+            const hit = findByPlateOnBoards(plateNo, freshBoards);
+            if (hit) {
+              const { vehicle: match, board } = hit;
               const { yearMade, model } = splitVehicleYearAndModel(match.vehicle);
-              vehicleFields.stock_board_vehicle_id = match.id;
               vehicleFields.model = model;
               if (yearMade) vehicleFields.year_made = yearMade;
-              if (match.price) vehicleFields.finance_loan = Number(match.price);
-              if (match.tahun) vehicleFields.tenure_year = Number(match.tahun);
-              setVocNotice(`Detected plate ${plateNo} - matched on Stock Board.`);
+              if (board === "main") {
+                vehicleFields.stock_board_vehicle_id = match.id;
+                if (match.price) vehicleFields.finance_loan = Number(match.price);
+                if (match.tahun) vehicleFields.tenure_year = Number(match.tahun);
+              } else {
+                vehicleFields.stock_board_vehicle_id = null;
+              }
+              setVocNotice(
+                `Detected plate ${plateNo} - matched on ${board === "cash" ? "Stock Board (Cash)" : "Stock Board"}.`
+              );
             } else {
               setVocNotice(`Detected plate ${plateNo} - no Stock Board match, fill the rest manually.`);
             }
@@ -407,13 +419,23 @@ export function DocumentsForm({
               onClick={applyStockBoardMatch}
               className="whitespace-nowrap rounded-[7px] border border-line px-3 py-1.5 text-sm text-fg hover:border-amber disabled:opacity-40"
             >
-              {plateMatch ? "Find at Stock Board" : boardLoading ? "Loading Stock Board…" : "No match"}
+              {plateMatch
+                ? plateIsCash
+                  ? "Find at Stock Board (Cash)"
+                  : "Find at Stock Board"
+                : boardLoading
+                  ? "Loading Stock Board…"
+                  : "No match"}
             </button>
           </div>
           {boardError && <p className="mt-1 text-xs text-danger">Stock Board: {boardError}</p>}
           {plateMatch && (
             <p className="mt-1 text-xs text-muted">
-              Stock Board: {plateMatch.vehicle} · Finance RM{plateMatch.price} · {plateMatch.tahun}yr ·{" "}
+              {plateIsCash ? (
+                <>Stock Board (Cash): {plateMatch.vehicle} · Cash price RM{plateMatch.price} · </>
+              ) : (
+                <>Stock Board: {plateMatch.vehicle} · Finance RM{plateMatch.price} · {plateMatch.tahun}yr · </>
+              )}
               <span className="capitalize">{plateMatch.status}</span>
             </p>
           )}

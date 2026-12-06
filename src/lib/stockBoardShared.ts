@@ -87,6 +87,23 @@ export function findByPlate(
   return vehicles.find((v) => (v.vin ?? "").toUpperCase().replace(/\s+/g, "") === normalized);
 }
 
+/** A car found by plate on one of the two stock boards. */
+export interface BoardMatch {
+  vehicle: StockBoardVehicle;
+  board: StockBoardId;
+}
+
+/** Looks the plate up on the main Stock Board first, then on Stock Board (Cash). */
+export function findByPlateOnBoards(
+  plate: string,
+  boards: { main: StockBoardVehicle[]; cash: StockBoardVehicle[] }
+): BoardMatch | undefined {
+  const main = findByPlate(plate, boards.main);
+  if (main) return { vehicle: main, board: "main" };
+  const cash = findByPlate(plate, boards.cash);
+  return cash ? { vehicle: cash, board: "cash" } : undefined;
+}
+
 export function findById(
   id: string,
   vehicles: StockBoardVehicle[]

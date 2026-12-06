@@ -31,6 +31,16 @@ export async function listStockBoardVehiclesAction(board?: string): Promise<Stoc
   return refreshStockBoardVehicles(asStockBoardId(board));
 }
 
+/** Both boards' cars, for the loan wizard's plate lookup. A cash board that can't be read just gives an empty list. */
+export async function listBothBoardsVehiclesAction(): Promise<{ main: StockBoardVehicle[]; cash: StockBoardVehicle[] }> {
+  await requireStaff();
+  const [main, cash] = await Promise.all([
+    refreshStockBoardVehicles("main"),
+    refreshStockBoardVehicles("cash").catch(() => [] as StockBoardVehicle[]),
+  ]);
+  return { main, cash };
+}
+
 export async function fetchCarPhotoAction(id: string, board?: string): Promise<string | null> {
   await requireStaff();
   return fetchPhoto(id, asStockBoardId(board));

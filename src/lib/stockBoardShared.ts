@@ -26,6 +26,8 @@ export interface StockBoardVehicle {
   soldDate?: string;
   /** Firebase's array key for this record (e.g. "5") - needed to write back to it. */
   _key: string;
+  /** Only set where cars from both boards are mixed in one list (e.g. Car Photos); a missing value means the main board. */
+  board?: StockBoardId;
 }
 
 /** The two companies that own stock. */

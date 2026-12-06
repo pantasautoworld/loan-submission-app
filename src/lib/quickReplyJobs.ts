@@ -39,9 +39,15 @@ export function buildQuickReplyDraft(vehicle: StockBoardVehicle): { shortcut: st
   const name = (vehicle.vehicle ?? "").trim();
   const deposit = numberOnly(vehicle.deposit);
   const tahun = numberOnly(vehicle.tahun);
+  const shortcut = [name, plate].filter(Boolean).join(" - ");
+
+  // Stock Board (Cash) cars have only a cash price (kept in the "price" field), no installment.
+  if (vehicle.board === "cash") {
+    return { shortcut, message: `Harga Tunai : RM${money(vehicle.price)} OTR` };
+  }
 
   return {
-    shortcut: [name, plate].filter(Boolean).join(" - "),
+    shortcut,
     message: [
       `Muka : RM${deposit} OTR`,
       `Bulanan : ${money(vehicle.cost)}`,

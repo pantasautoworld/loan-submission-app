@@ -45,7 +45,7 @@ interface Props {
 }
 
 function normalizePlate(plate: string): string {
-  return plate.trim().toUpperCase().replace(/s+/g, "");
+  return plate.trim().toUpperCase().replace(/\s+/g, "");
 }
 
 const JOB_LABEL: Record<QuickReplyJobRow["status"], string> = {
@@ -280,7 +280,7 @@ export function CarPhotosApp({ vehicles, initialJobs, sentPlates }: Props) {
           one photo per page. Photos are not saved.
         </p>
         <div className="relative mt-3 max-w-sm">
-          <label className={LABEL}>Car plate (pick from the Stock Board)</label>
+          <label className={LABEL}>Car plate (pick from the Stock Board or Stock Board (Cash))</label>
           <input
             className={FIELD}
             value={name}
@@ -298,7 +298,7 @@ export function CarPhotosApp({ vehicles, initialJobs, sentPlates }: Props) {
               {plateMatches.map((v) => {
                 const sent = sentSet.has(normalizePlate(v.vin ?? ""));
                 return (
-                  <li key={v.id}>
+                  <li key={`${v.board ?? "main"}-${v.id}`}>
                     <button
                       type="button"
                       // mousedown, not click: the input's blur would close the list before a click lands
@@ -318,6 +318,9 @@ export function CarPhotosApp({ vehicles, initialJobs, sentPlates }: Props) {
                         >
                           ✓
                         </span>
+                      )}
+                      {v.board === "cash" && (
+                        <span className="rounded-full border border-line px-1.5 text-[10px] uppercase text-muted">Cash</span>
                       )}
                       <span className="min-w-0 truncate text-muted">{v.vehicle}</span>
                     </button>

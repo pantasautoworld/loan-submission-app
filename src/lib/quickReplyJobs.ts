@@ -43,7 +43,12 @@ export function buildQuickReplyDraft(vehicle: StockBoardVehicle): { shortcut: st
 
   // Stock Board (Cash) cars have only a cash price (kept in the "price" field), no installment.
   if (vehicle.board === "cash") {
-    return { shortcut, message: `Harga Tunai : RM${money(vehicle.price)} OTR` };
+    const raw = numberOnly(vehicle.price);
+    const value = Number(raw);
+    const price = raw && Number.isFinite(value)
+      ? value.toLocaleString("en-US", { minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 })
+      : "";
+    return { shortcut, message: `Cash Price : RM${price}` };
   }
 
   return {

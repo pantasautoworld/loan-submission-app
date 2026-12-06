@@ -269,7 +269,8 @@ export function CarPhotosApp({ vehicles, initialJobs, sentPlates }: Props) {
         (v.vin ?? "").toLowerCase().includes(plateQuery) ||
         (v.vehicle ?? "").toLowerCase().includes(plateQuery)
     )
-    .slice(0, 60);
+    // main-board cars come first, so a short cap would hide every Stock Board (Cash) car until you type
+    .slice(0, 400);
 
   return (
     <div className="mx-auto max-w-[1100px] px-6 py-5">

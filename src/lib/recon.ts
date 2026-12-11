@@ -15,16 +15,9 @@ export const CONDITION_TYPES = [
 export type ConditionType = (typeof CONDITION_TYPES)[number];
 
 export const RECON_LOCATIONS = [
+  "Sunshine Bukit Dukung",
+  "Pantas One South",
   "Painter",
-  "VH Workshop",
-  "Seng Mah Workshop",
-  "J1 Gearbox Workshop",
-  "Infinity",
-  "PANTAS - LG2",
-  "PANTAS - Serdang Raya",
-  "Carwash",
-  "KRS",
-  "Aircond Kajang",
 ] as const;
 export type ReconLocation = (typeof RECON_LOCATIONS)[number];
 

@@ -240,9 +240,6 @@ export function ReconApp({
                   className="rounded-[7px] border border-line bg-panel-raised px-2 py-1 text-xs text-fg outline-none focus:border-amber disabled:opacity-50"
                 >
                   <option value="">No location set</option>
-                  {loc?.location && !(RECON_LOCATIONS as readonly string[]).includes(loc.location) && (
-                    <option value={loc.location}>{loc.location} (old)</option>
-                  )}
                   {RECON_LOCATIONS.map((l) => (
                     <option key={l} value={l}>
                       {l}
